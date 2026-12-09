@@ -14,7 +14,7 @@ class lp_item extends uvm_sequence_item;
   rand bit [7:0]    mr_data;
   int unsigned      latency;      // filled by the monitor: req to ack cycles
 
-  constraint c_sr { sr_cycles inside {[1:2000]}; }
+  constraint c_sr { (op == LP_SELF_REFRESH) -> sr_cycles inside {[1:2000]}; }
 
   `uvm_object_utils_begin(lp_item)
     `uvm_field_enum(lp_op_e, op, UVM_ALL_ON)
