@@ -17,7 +17,7 @@ for t in $TASKS; do
   sby -f -d "build/${t}_bug${BUG}" memctrl.sby "$t" >/dev/null 2>&1 || true
   st=$(cat "build/${t}_bug${BUG}/status" 2>/dev/null || echo ERROR)
   # name the failing assertion: sv2v keeps each label as "begin : <label>" just above the assert
-  ln=$(grep -oE "memctrl_formal.v:[0-9]+" "build/${t}_bug${BUG}/logfile.txt" | grep -m1 -oE "[0-9]+$" || true)
+  ln=$(grep -m1 "Assert failed in" "build/${t}_bug${BUG}/logfile.txt" | grep -oE "memctrl_formal.v:[0-9]+" | head -1 | grep -oE "[0-9]+$" || true)
   lbl=""
   if [ -n "$ln" ] && [ "${st%% *}" = "FAIL" ]; then
     lbl=$(head -n "$ln" memctrl_formal.v | grep -oE "begin : a_[a-z0-9_]+" | tail -1 | sed 's/begin : //') || true

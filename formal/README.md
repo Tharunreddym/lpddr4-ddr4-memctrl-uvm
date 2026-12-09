@@ -32,7 +32,7 @@ Assumptions: reset in cycle 0, a consistent queue view (entry k valid implies en
 | Task | Result |
 |---|---|
 | `bmc` (ABC bmc3, depth 24) | PASS, all 35 assertions, 7 min 23 s |
-| `cex` BUG_ID=1, tRCD one cycle short | FAIL at step 1 on `a_trcd` (expected) |
+| `cex` BUG_ID=1, tRCD one cycle short | FAIL at step 5 on `a_trcd` (expected) |
 | `cex` BUG_ID=2, tFAW ignored | FAIL at step 11 on `a_tfaw` (expected) |
 | `cex` BUG_ID=5, tXP ignored | FAIL at step 10 on `a_txp` (expected) |
 | `prove` (ABC pdr) | did not converge within 5 minutes |

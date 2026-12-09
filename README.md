@@ -62,7 +62,7 @@ Every coverage hole was reviewed. Real holes were closed with new stimulus (para
 
 | BUG_ID | Injected bug | Questa UVM | Verilator smoke | Formal |
 |---|---|---|---|---|
-| 1 | tRCD one cycle short | `a_tRCD` | `a_tRCD` | `a_trcd`, step 1 |
+| 1 | tRCD one cycle short | `a_tRCD` | `a_tRCD` | `a_trcd`, step 5 |
 | 2 | tFAW ignored | `a_tFAW` | `a_tFAW` | `a_tfaw`, step 11 |
 | 3 | refresh never goes urgent | `a_ref_postpone_max` | `a_ref_postpone_max` | beyond depth 24 |
 | 4 | row compare ignored | scoreboard `SB_ROW` | read data check | not a timing bug |
