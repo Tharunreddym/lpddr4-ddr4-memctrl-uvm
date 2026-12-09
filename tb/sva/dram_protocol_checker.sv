@@ -35,6 +35,11 @@ module dram_protocol_checker
 
   localparam longint NEVER = -1_000_000;
 
+  // Action blocks run after the clock edge, so messages print the sampled values
+  function automatic string cmd_name(dram_cmd_e c);
+    return c.name();
+  endfunction
+
   longint cyc;
   longint last_act [NUM_BANKS];
   longint last_pre [NUM_BANKS];
@@ -213,7 +218,7 @@ module dram_protocol_checker
   // ------------------------------------------------------------------
   `define CHK(LBL, FLAG) \
     LBL: assert property (@(posedge clk) disable iff (!rst_n) !(FLAG)) \
-      else `MC_ERROR("DRAM_CHK", $sformatf("cycle %0d: %s violated (cmd=%s bank=%0d)", cyc, `"LBL`", cmd.name(), ba))
+      else `MC_ERROR("DRAM_CHK", $sformatf("cycle %0d: %s violated (cmd=%s bank=%0d)", $sampled(cyc), `"LBL`", cmd_name($sampled(cmd)), $sampled(ba)))
 
   `CHK(a_act_to_open_bank, v_act_open)
   `CHK(a_tRC,              v_trc)
