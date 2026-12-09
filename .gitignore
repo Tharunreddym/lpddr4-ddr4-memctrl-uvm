@@ -1,0 +1,15 @@
+sim/smoke/obj_*
+sim/smoke/*.log
+sim/uvm/work
+sim/uvm/logs
+sim/uvm/cov
+sim/uvm/simv*
+sim/uvm/csrc
+sim/uvm/*.daidir
+sim/uvm/xcelium.d
+sim/uvm/transcript
+*.vcd
+*.ucdb
+coverage.dat
+__pycache__/
+uvm-core/
