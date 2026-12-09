@@ -2,6 +2,8 @@
 // AXI4 master driver.
 //  * Request side is pipelined: the driver sends AW+W or AR for each item and moves on
 //    without waiting for the response, so the DUT queue can stay full.
+//  * Writes and reads use separate lanes, so AW and AR can be valid in the same cycle and
+//    the DUT's read/write arbitration is exercised. Within a lane, order is kept.
 //  * Two background threads accept B and R with optional random backpressure and keep
 //    cfg.outstanding up to date.
 
@@ -54,13 +56,35 @@ class axi_driver extends uvm_driver #(axi_seq_item);
     vif.rready  <= 1'b1;
   endtask
 
+  mailbox #(axi_seq_item) wr_lane = new();
+  mailbox #(axi_seq_item) rd_lane = new();
+
+  // Items are handed to a lane and completed at once, so the sequence can keep both lanes busy.
+  // cfg.outstanding counts from hand-off until the response, so wait_idle() also covers
+  // items still waiting in a lane.
   task request_loop();
     axi_seq_item tr;
+    fork
+      forever begin
+        axi_seq_item w;
+        wr_lane.get(w);
+        repeat (w.delay) @(vif.drv_cb);
+        drive_write(w);
+      end
+      forever begin
+        axi_seq_item r;
+        rd_lane.get(r);
+        repeat (r.delay) @(vif.drv_cb);
+        drive_read(r);
+      end
+    join_none
     forever begin
       seq_item_port.get_next_item(tr);
-      repeat (tr.delay) @(vif.drv_cb);
-      if (tr.is_write) drive_write(tr);
-      else             drive_read(tr);
+      cfg.outstanding++;
+      if (tr.is_write) wr_lane.put(tr);
+      else             rd_lane.put(tr);
+      // keep each lane at most a couple of items deep so sequence timing still means something
+      while (wr_lane.num() + rd_lane.num() > 2) @(vif.drv_cb);
       seq_item_port.item_done();
     end
   endtask
@@ -74,7 +98,6 @@ class axi_driver extends uvm_driver #(axi_seq_item);
     vif.drv_cb.awburst <= 2'b01;
     do @(vif.drv_cb); while (vif.drv_cb.awready !== 1'b1);
     vif.drv_cb.awvalid <= 1'b0;
-    cfg.outstanding++;
 
     for (int i = 0; i <= tr.len; i++) begin
       vif.drv_cb.wvalid <= 1'b1;
@@ -96,7 +119,6 @@ class axi_driver extends uvm_driver #(axi_seq_item);
     vif.drv_cb.arburst <= 2'b01;
     do @(vif.drv_cb); while (vif.drv_cb.arready !== 1'b1);
     vif.drv_cb.arvalid <= 1'b0;
-    cfg.outstanding++;
   endtask
 
   // The ready value driven in one iteration is what the DUT sees at the next edge
