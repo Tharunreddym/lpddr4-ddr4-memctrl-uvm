@@ -69,6 +69,15 @@ class memctrl_coverage extends uvm_component;
       ignore_bins rare      = (binsof(cp_prev.srx) || binsof(cp_prev.pdx) || binsof(cp_prev.mrw)) &&
                               (binsof(cp_cmd.ref_) || binsof(cp_cmd.sre) || binsof(cp_cmd.pde) ||
                                binsof(cp_cmd.mrw));
+      // Reviewed after the first merged run on Questa (see results/questa_uvm_results.md).
+      // All banks are closed after PREA, SRX, PDX and MRW, so a column command needs an ACT first.
+      ignore_bins col_after_close = (binsof(cp_prev.prea) || binsof(cp_prev.srx) ||
+                                     binsof(cp_prev.pdx)  || binsof(cp_prev.mrw)) &&
+                                    (binsof(cp_cmd.rd) || binsof(cp_cmd.wr));
+      // A single bank PRE is only issued while a queued request needs that bank, but SRE, PDE
+      // and MRW require an empty queue, so the request's ACT always comes between them.
+      ignore_bins pre_then_lp     = binsof(cp_prev.pre) &&
+                                    (binsof(cp_cmd.sre) || binsof(cp_cmd.pde) || binsof(cp_cmd.mrw));
     }
   endgroup
 

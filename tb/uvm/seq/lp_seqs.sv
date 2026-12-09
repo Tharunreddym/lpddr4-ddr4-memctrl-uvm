@@ -249,6 +249,34 @@ class full_random_vseq extends memctrl_base_vseq;
   endtask
 endclass
 
+// Directed corners found by coverage hole analysis.
+//  PRE -> REF : refresh goes urgent right after a conflict PRE closed the only open bank.
+//               A long single bank conflict stream gives many chances.
+//  REF -> SRE : self refresh is requested while an idle refresh is still in tRFC, so SRE
+//               follows REF with no column traffic between them.
+class corner_vseq extends memctrl_base_vseq;
+  `uvm_object_utils(corner_vseq)
+  virtual dram_if dvif;
+  function new(string name = "corner_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    if (!uvm_config_db#(virtual dram_if)::get(null, "uvm_test_top.env.dram_mon", "vif", dvif))
+      `uvm_fatal("NOVIF", "dram_if not found")
+    begin
+      axi_bank_conflict_seq s = axi_bank_conflict_seq::type_id::create("conf");
+      s.bank     = 6;
+      s.n_bursts = 1200;
+      run_axi(s);
+      axi_drain();
+    end
+    repeat (3) begin
+      @(posedge dvif.clk iff dvif.cmd == CMD_REF);
+      lp(LP_SELF_REFRESH, 100);
+    end
+  endtask
+endclass
+
 // Every scenario back to back in one simulation, so coverage is merged in a single run
 class all_features_vseq extends memctrl_base_vseq;
   `uvm_object_utils(all_features_vseq)
@@ -267,6 +295,7 @@ class all_features_vseq extends memctrl_base_vseq;
     seqs.push_back(self_refresh_vseq::type_id::create("sr"));
     seqs.push_back(freq_change_vseq::type_id::create("fsp"));
     seqs.push_back(full_random_vseq::type_id::create("random"));
+    seqs.push_back(corner_vseq::type_id::create("corner"));
     foreach (seqs[i]) begin
       `uvm_info("ALL", $sformatf("starting %s", seqs[i].get_name()), UVM_LOW)
       seqs[i].start(p_sequencer);
