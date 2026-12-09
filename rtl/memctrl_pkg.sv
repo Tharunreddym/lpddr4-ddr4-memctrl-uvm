@@ -17,7 +17,11 @@ package memctrl_pkg;
 
   localparam int BYTE_OFF_W = 3;   // 8 bytes per controller word
   localparam int COL_W      = 10;  // 1024 words per row (8 KB page)
+`ifdef MEMCTRL_FORMAL
+  localparam int BA_W       = 2;   // 4 banks keep the formal state space small
+`else
   localparam int BA_W       = 3;   // 8 banks (LPDDR4 style, no bank groups)
+`endif
   localparam int ROW_W      = 16;
   localparam int NUM_BANKS  = 1 << BA_W;
 
@@ -46,6 +50,33 @@ package memctrl_pkg;
   // ------------------------------------------------------------------
   // Latency and timing (cycles)
   // ------------------------------------------------------------------
+`ifdef MEMCTRL_FORMAL
+  // Scaled timing for formal. Same rules and the same ordering relations as the real
+  // values (tRC > tRAS, tFAW > 3 x tRRD, tXS > tRFC, ...), small enough that refresh,
+  // power down and self refresh all fit inside a bounded proof.
+  localparam int RL     = 4;
+  localparam int WL     = 3;
+  localparam int BURST  = 2;
+
+  localparam int T_RCD  = 3;
+  localparam int T_RP   = 3;
+  localparam int T_RAS  = 5;
+  localparam int T_RC   = 8;
+  localparam int T_RRD  = 2;
+  localparam int T_FAW  = 10;
+  localparam int T_CCD  = 2;
+  localparam int T_WTR  = 2;
+  localparam int T_WR   = 3;
+  localparam int T_RTP  = 2;
+  localparam int T_RFC  = 6;
+  localparam int T_REFI = 12;
+  localparam int T_XS   = 8;
+  localparam int T_XP   = 2;
+  localparam int T_CKE  = 2;
+  localparam int T_CKESR = 3;
+  localparam int T_MOD  = 4;
+  localparam int T_MRD  = 2;
+`else
   localparam int RL     = 11;   // CL
   localparam int WL     = 9;    // CWL
   localparam int BURST  = 4;    // BL8 on a DDR bus = 4 clocks of data bus time
@@ -69,6 +100,8 @@ package memctrl_pkg;
   localparam int T_MOD  = 24;   // MRW to next non MRW command
   localparam int T_MRD  = 8;    // MRW to MRW
 
+`endif
+
   // Derived turnaround values
   localparam int T_RTW      = RL + BURST + 2 - WL;      // RD to WR
   localparam int T_WR2RD    = WL + BURST + T_WTR;       // WR to RD
@@ -81,8 +114,13 @@ package memctrl_pkg;
   localparam int REF_URGENT       = 4;
 
   // Low power policy knobs
+`ifdef MEMCTRL_FORMAL
+  localparam int PD_IDLE_CYC = 4;
+  localparam int PG_SETTLE   = 2;
+`else
   localparam int PD_IDLE_CYC = 32;  // idle cycles before closing pages and entering power down
   localparam int PG_SETTLE   = 8;   // cycles the front end domain needs after power on
+`endif
 
   // Mode register used for LPDDR4 frequency set point switching
   localparam logic [7:0] MR13 = 8'd13;

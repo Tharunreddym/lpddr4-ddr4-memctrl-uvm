@@ -1,0 +1,35 @@
+# SymbiYosys config for memctrl_formal_top.
+# Run through run_formal.sh, which converts the SystemVerilog with sv2v first.
+#   bmc   : all assertions, bounded to 24 cycles (ABC bmc3)
+#   cex   : short bounded run with z3 that names the failing assertion (negative controls)
+#   cover : reachability of the interesting states (z3)
+#   prove : unbounded attempt (ABC pdr)
+[tasks]
+bmc
+cex
+cover
+prove
+
+[options]
+bmc:   mode bmc
+bmc:   depth 24
+bmc:   aigsmt none
+cex:   mode bmc
+cex:   depth 14
+cover: mode cover
+cover: depth 30
+prove: mode prove
+prove: aigsmt none
+
+[engines]
+bmc:   abc bmc3
+cex:   smtbmc z3
+cover: smtbmc z3
+prove: abc pdr
+
+[script]
+read_verilog -formal memctrl_formal.v
+prep -top memctrl_formal_top
+
+[files]
+memctrl_formal.v

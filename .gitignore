@@ -13,3 +13,5 @@ sim/uvm/transcript
 coverage.dat
 __pycache__/
 uvm-core/
+formal/build/
+formal/memctrl_formal.v
