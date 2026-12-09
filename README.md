@@ -45,7 +45,7 @@ Timing values come from a DDR4-1600 class speed bin (tCK 1.25 ns). They live in 
 
 ### UVM on Questa 2025.2 (UVM 1.2)
 
-All 10 tests pass on seed 1 with zero UVM errors, zero scoreboard errors, zero SVA failures, and zero DRAM model errors. Together they checked 10818 read beats end to end. All 5 injected bugs are caught in UVM. Full tables are in [results/questa_uvm_results.md](results/questa_uvm_results.md).
+42 of 42 runs pass (10 tests on seeds 1 to 4, plus `all_features_test` on seeds 1 and 2) with zero UVM errors, zero scoreboard errors, zero SVA failures, and zero DRAM model errors. Together they checked 65218 read beats end to end. Merged functional coverage from `all_features_test` is 100% on access, turnaround, refresh, AXI and low power groups, and 90.8% to 91.5% on command transitions. All 5 injected bugs are caught in UVM. Full tables are in [results/questa_uvm_results.md](results/questa_uvm_results.md).
 
 | Test | Result | Highlights |
 |---|---|---|
@@ -59,6 +59,7 @@ All 10 tests pass on seed 1 with zero UVM errors, zero scoreboard errors, zero S
 | self_refresh_test | PASS | 6 self refresh cycles under traffic |
 | freq_change_test | PASS | 6 MRW (MR13 FSP switch), 2 self refresh |
 | full_random_test | PASS | 600 random bursts with random SR, PD and MRW |
+| all_features_test | PASS | all ten scenarios in one sim, merged coverage |
 
 The Questa run found two testbench bugs, both fixed: an over constrained `lp_item` that made MRW randomization fail, and SVA messages that printed post edge values.
 
@@ -80,7 +81,7 @@ The Questa run found two testbench bugs, both fixed: an over constrained `lp_ite
 
 ### Not done yet
 
-1. Multiple seeds and merged coverage. Per test coverage is in the results file.
+1. Close the remaining command transition bins (about 9%) and collect code coverage.
 2. Power aware simulation of `upf/memctrl.upf`.
 3. VCS and Xcelium runs.
 4. Formal proofs.
@@ -106,7 +107,7 @@ make vcs    TEST=self_refresh_test
 make regress SIM=questa SEEDS=5
 ```
 
-Tests: `smoke_test page_hit_test bank_conflict_test bank_parallel_test turnaround_test refresh_stress_test power_down_test self_refresh_test freq_change_test full_random_test`
+Tests: `smoke_test page_hit_test bank_conflict_test bank_parallel_test turnaround_test refresh_stress_test power_down_test self_refresh_test freq_change_test full_random_test all_features_test`
 
 UVM elaboration check (free):
 

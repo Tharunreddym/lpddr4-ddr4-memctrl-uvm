@@ -4,9 +4,9 @@
 |---|---|
 | Simulator | Siemens Questa 2025.2 (EDA Playground, `qrun`) |
 | UVM | 1.2 |
-| Source | commit `be30380` |
+| Source | commit `be30380` (seed 1), commit `e1bc1fd` (seeds 2 to 4 and `all_features_test`) |
 | Date | 2026-12-09 |
-| Seed | `-sv_seed 1` |
+| Seeds | 1 to 4 for every test, 1 and 2 for `all_features_test` |
 | Options | `qrun -uvmhome uvm-1.2 -timescale 1ns/1ps -sv -mfcu design.sv testbench.sv -voptargs="+acc=npr" +UVM_TESTNAME=<test>` |
 
 The repo was flattened into `design.sv` (RTL, model, SVA, interfaces) and `testbench.sv` (UVM package and top) because EDA Playground caps each file at 100,000 characters. Full line comments were stripped. No code changed.
@@ -30,7 +30,41 @@ Every test ended with `UVM_ERROR : 0`, `UVM_FATAL : 0`, zero scoreboard errors, 
 
 Totals: 2884 write bursts, 10818 read beats checked end to end.
 
-## Functional coverage per test (not merged)
+## Multi seed regression: 42 of 42 pass
+
+| Test | Seed 1 | Seed 2 | Seed 3 | Seed 4 |
+|---|---|---|---|---|
+| smoke_test | PASS | PASS | PASS | PASS |
+| page_hit_test | PASS | PASS | PASS | PASS |
+| bank_conflict_test | PASS | PASS | PASS | PASS |
+| bank_parallel_test | PASS | PASS | PASS | PASS |
+| turnaround_test | PASS | PASS | PASS | PASS |
+| refresh_stress_test | PASS | PASS | PASS | PASS |
+| power_down_test | PASS | PASS | PASS | PASS |
+| self_refresh_test | PASS | PASS | PASS | PASS |
+| freq_change_test | PASS | PASS | PASS | PASS |
+| full_random_test | PASS | PASS | PASS | PASS |
+| all_features_test | PASS | PASS | | |
+
+Every run: `UVM_ERROR : 0`, `UVM_FATAL : 0`, zero scoreboard errors, zero DRAM model errors.
+Across all 42 runs: 17317 write bursts and 65218 read beats checked end to end.
+
+Note: `page_hit_test`, `bank_parallel_test`, `turnaround_test` and `power_down_test` use fixed addresses, so their traffic is the same on every seed. The random tests (`smoke_test`, `self_refresh_test`, `freq_change_test`, `full_random_test`, `all_features_test`) change traffic per seed.
+
+## Merged functional coverage (all_features_test)
+
+`all_features_test` runs all ten scenarios back to back in one simulation (355 us simulated), so its covergroups hold merged coverage.
+
+| Seed | cmd | access | turnaround | refresh | axi | low power |
+|---|---|---|---|---|---|---|
+| 1 | 90.8% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
+| 2 | 91.5% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
+
+Seed 1 activity: 2890 write bursts, 11222 read beats checked, 42708 page hits, 468 misses, 3159 conflicts, 3629 ACT, 39 REF (25 urgent), 33 power down entries, 12 self refresh entries, 10 MRW.
+
+The remaining `cmd` holes are command transition pairs (previous command to next command) that no scenario produces yet. They have not been listed and reviewed. That is the next closure step.
+
+## Functional coverage per test, seed 1
 
 | Test | cmd | access | turnaround | refresh | axi | low power |
 |---|---|---|---|---|---|---|
@@ -45,7 +79,7 @@ Totals: 2884 write bursts, 10818 read beats checked end to end.
 | freq_change_test | 63.4% | 100.0% | 100.0% | 0.0% | 100.0% | 75.0% |
 | full_random_test | 72.3% | 100.0% | 100.0% | 50.0% | 100.0% | 75.0% |
 
-These are single test numbers. Merged coverage across the regression has not been measured yet. The `cmd` group is a full command transition cross, and many of its bins are not yet hit by any single test.
+These are single test numbers. See the merged section above for combined coverage.
 
 ## Bug injection on Questa: 5 of 5 detected
 
@@ -66,7 +100,7 @@ Compiled with `` `define BUG_ID n `` (testbench from commit `27bc17a`, before th
 
 ## Not done yet
 
-1. Multiple seeds per test (only seed 1 here).
-2. Merged coverage and coverage closure.
+1. Review and close the remaining `cmd` transition bins (about 9% open).
+2. Code coverage (line, branch, FSM, toggle). EDA Playground runs did not collect it.
 3. Power aware simulation with `upf/memctrl.upf`.
 4. VCS and Xcelium runs.
