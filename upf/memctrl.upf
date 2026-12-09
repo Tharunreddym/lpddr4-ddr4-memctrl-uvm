@@ -1,0 +1,92 @@
+# memctrl.upf
+# Power intent for memctrl_top (IEEE 1801, UPF 2.1 syntax with a PST for tool compatibility).
+#
+# PD_TOP  always on. Scheduler, timers, refresh engine, low power FSM, DRAM command outputs.
+# PD_FE   switchable. AXI front end and request queue (instance u_fe).
+#
+# PD_FE is switched off only inside self refresh, after the controller has
+#   1. drained the request queue and every AXI response,
+#   2. closed all banks and issued SRE,
+#   3. raised isolation (fe_iso_en), then dropped power (fe_pwr_en).
+# On exit the order is reversed. PD_FE is held in reset (fe_rst_n) while powered off and
+# for PG_SETTLE cycles after power returns, so no retention is needed: the domain holds no
+# state that must survive self refresh.
+#
+# Status: written for power aware simulation (VCS NLP, Questa PA, Xcelium LP).
+# Not yet run through a power aware simulator.
+
+upf_version 2.1
+
+set_scope /
+set_design_top memctrl_top
+
+# ----------------------------------------------------------------------
+# Power domains
+# ----------------------------------------------------------------------
+create_power_domain PD_TOP -include_scope
+create_power_domain PD_FE  -elements {u_fe}
+
+# ----------------------------------------------------------------------
+# Supply network
+# ----------------------------------------------------------------------
+create_supply_port VDD
+create_supply_port VSS
+
+create_supply_net  VDD
+create_supply_net  VSS
+create_supply_net  VDD_FE
+
+connect_supply_net VDD -ports VDD
+connect_supply_net VSS -ports VSS
+
+create_supply_set SS_AON -function {power VDD}    -function {ground VSS}
+create_supply_set SS_FE  -function {power VDD_FE} -function {ground VSS}
+
+associate_supply_set SS_AON -handle PD_TOP.primary
+associate_supply_set SS_FE  -handle PD_FE.primary
+
+# ----------------------------------------------------------------------
+# Power switch for PD_FE, controlled from the always on scheduler
+# ----------------------------------------------------------------------
+create_power_switch SW_FE \
+  -domain              PD_FE \
+  -input_supply_port   {vin  VDD} \
+  -output_supply_port  {vout VDD_FE} \
+  -control_port        {ctrl u_sched/fe_pwr_en} \
+  -on_state            {fe_on  vin {ctrl}} \
+  -off_state           {fe_off {!ctrl}}
+
+# ----------------------------------------------------------------------
+# Isolation on PD_FE outputs (cells placed in the always on parent)
+# Default clamp 0: every valid and ready seen by the AXI master and the scheduler goes low.
+# Status flags that mean "nothing to do" clamp to 1 so the scheduler sees an empty, idle front end.
+# ----------------------------------------------------------------------
+set_isolation iso_fe_clamp0 \
+  -domain              PD_FE \
+  -applies_to          outputs \
+  -clamp_value         0 \
+  -isolation_supply_set SS_AON \
+  -isolation_signal    u_sched/fe_iso_en \
+  -isolation_sense     high \
+  -location            parent
+
+set_isolation iso_fe_clamp1 \
+  -domain              PD_FE \
+  -elements            {u_fe/q_empty u_fe/fe_idle u_fe/fe_quiet} \
+  -clamp_value         1 \
+  -isolation_supply_set SS_AON \
+  -isolation_signal    u_sched/fe_iso_en \
+  -isolation_sense     high \
+  -location            parent
+
+# No retention: PD_FE is empty and reset whenever it is switched off.
+
+# ----------------------------------------------------------------------
+# Legal power states
+# ----------------------------------------------------------------------
+add_port_state VDD          -state {HV 0.90}
+add_port_state SW_FE/vout   -state {HV 0.90} -state {FE_OFF off}
+
+create_pst memctrl_pst -supplies {VDD SW_FE/vout}
+add_pst_state RUN          -pst memctrl_pst -state {HV HV}
+add_pst_state SELF_REFRESH -pst memctrl_pst -state {HV FE_OFF}
