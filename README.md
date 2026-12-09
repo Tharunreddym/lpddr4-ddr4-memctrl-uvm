@@ -43,27 +43,47 @@ Timing values come from a DDR4-1600 class speed bin (tCK 1.25 ns). They live in 
 
 ## Status
 
-What runs today with free tools (and in CI):
+### UVM on Questa 2025.2 (UVM 1.2)
+
+All 10 tests pass on seed 1 with zero UVM errors, zero scoreboard errors, zero SVA failures, and zero DRAM model errors. Together they checked 10818 read beats end to end. All 5 injected bugs are caught in UVM. Full tables are in [results/questa_uvm_results.md](results/questa_uvm_results.md).
+
+| Test | Result | Highlights |
+|---|---|---|
+| smoke_test | PASS | 98 write bursts, 903 read beats checked |
+| page_hit_test | PASS | 8182 page hits, 10 ACTs |
+| bank_conflict_test | PASS | 631 page conflicts |
+| bank_parallel_test | PASS | 128 ACTs across 8 banks, 16 power down entries |
+| turnaround_test | PASS | 64 RD/WR pairs in one open row |
+| refresh_stress_test | PASS | 1500 bursts, 17 REF, 15 urgent |
+| power_down_test | PASS | 27 power down entries |
+| self_refresh_test | PASS | 6 self refresh cycles under traffic |
+| freq_change_test | PASS | 6 MRW (MR13 FSP switch), 2 self refresh |
+| full_random_test | PASS | 600 random bursts with random SR, PD and MRW |
+
+The Questa run found two testbench bugs, both fixed: an over constrained `lp_item` that made MRW randomization fail, and SVA messages that printed post edge values.
+
+### Free tools (also run in CI)
 
 1. RTL lint clean with `verilator -Wall`.
-2. Smoke regression on Verilator 5.020 with the SVA checker and DRAM model. 10 seeds pass. One run (seed 1) moves 42165 write beats and 1249 read beats, with 2345 ACT, 34 REF (29 urgent), 9 power down entries, 1 self refresh with power gating, 1 MRW, and 24 ACTs held exactly at the tFAW limit.
-3. Bug injection. Each of 5 injected design bugs is caught:
+2. Verilator 5.020 smoke regression with the same SVA checker and DRAM model passes on 10 seeds. Seed 1 moves 42165 write beats, issues 34 REF (29 urgent), and holds 24 ACTs exactly at the tFAW limit.
+3. The full UVM bench elaborates with zero errors in slang.
 
-| BUG_ID | Injected bug | Caught by |
-|---|---|---|
-| 1 | tRCD one cycle short | `a_tRCD` |
-| 2 | tFAW ignored | `a_tFAW` |
-| 3 | refresh never goes urgent | `a_ref_postpone_max` |
-| 4 | row compare ignored (RD/WR to wrong row) | read data check (UVM scoreboard also flags `SB_ROW`) |
-| 5 | tXP ignored after power down exit | `a_tXP` |
+### Bug injection
 
-4. The full UVM testbench (all classes, interfaces, RTL, SVA) parses and elaborates with zero errors in slang against Accellera UVM.
+| BUG_ID | Injected bug | Caught by (Questa UVM) | Caught by (Verilator smoke) |
+|---|---|---|---|
+| 1 | tRCD one cycle short | `a_tRCD` | `a_tRCD` |
+| 2 | tFAW ignored | `a_tFAW` | `a_tFAW` |
+| 3 | refresh never goes urgent | `a_ref_postpone_max` | `a_ref_postpone_max` |
+| 4 | row compare ignored | scoreboard `SB_ROW` | read data check |
+| 5 | tXP ignored after power down exit | `a_tXP` | `a_tXP` |
 
-Not yet done:
+### Not done yet
 
-1. UVM tests have not been simulated. They need Questa, VCS, or Xcelium (EDA Playground works).
-2. UPF has not been run through a power aware simulator.
-3. No formal proofs yet.
+1. Multiple seeds and merged coverage. Per test coverage is in the results file.
+2. Power aware simulation of `upf/memctrl.upf`.
+3. VCS and Xcelium runs.
+4. Formal proofs.
 
 ## Run
 
