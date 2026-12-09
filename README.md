@@ -29,7 +29,7 @@ Detailed tables: [results/verification_results.md](results/verification_results.
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     M[AXI4 master] <--> FE
 
     subgraph PD_FE [PD_FE: switchable domain]
@@ -77,7 +77,7 @@ Timing parameters follow a DDR4-1600 class speed bin (tCK = 1.25 ns) and are def
 ## Verification Environment
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph ENV [UVM environment]
         VS[Virtual sequencer] --> AX[AXI4 agent<br/>parallel read/write lanes]
         VS --> LP[Low power agent<br/>PMU role]
