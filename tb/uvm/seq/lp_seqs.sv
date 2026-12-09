@@ -248,3 +248,28 @@ class full_random_vseq extends memctrl_base_vseq;
     lp(LP_PD_DISABLE);
   endtask
 endclass
+
+// Every scenario back to back in one simulation, so coverage is merged in a single run
+class all_features_vseq extends memctrl_base_vseq;
+  `uvm_object_utils(all_features_vseq)
+  function new(string name = "all_features_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    memctrl_base_vseq seqs[$];
+    seqs.push_back(smoke_vseq::type_id::create("smoke"));
+    seqs.push_back(page_hit_vseq::type_id::create("page_hit"));
+    seqs.push_back(bank_conflict_vseq::type_id::create("conflict"));
+    seqs.push_back(bank_parallel_vseq::type_id::create("parallel"));
+    seqs.push_back(turnaround_vseq::type_id::create("turn"));
+    seqs.push_back(refresh_stress_vseq::type_id::create("refresh"));
+    seqs.push_back(power_down_vseq::type_id::create("pd"));
+    seqs.push_back(self_refresh_vseq::type_id::create("sr"));
+    seqs.push_back(freq_change_vseq::type_id::create("fsp"));
+    seqs.push_back(full_random_vseq::type_id::create("random"));
+    foreach (seqs[i]) begin
+      `uvm_info("ALL", $sformatf("starting %s", seqs[i].get_name()), UVM_LOW)
+      seqs[i].start(p_sequencer);
+    end
+  endtask
+endclass

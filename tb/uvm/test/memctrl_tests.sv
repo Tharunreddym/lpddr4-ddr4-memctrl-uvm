@@ -64,5 +64,6 @@ endclass
 `MEMCTRL_TEST(self_refresh_test,   self_refresh_vseq,   c.axi_cfg.bready_low_pct = 20;)
 `MEMCTRL_TEST(freq_change_test,    freq_change_vseq,    )
 `MEMCTRL_TEST(full_random_test,    full_random_vseq,    c.axi_cfg.bready_low_pct = 10; c.axi_cfg.rready_low_pct = 20;)
+`MEMCTRL_TEST(all_features_test,   all_features_vseq,   c.axi_cfg.bready_low_pct = 10; c.axi_cfg.rready_low_pct = 10;)
 
 `undef MEMCTRL_TEST
