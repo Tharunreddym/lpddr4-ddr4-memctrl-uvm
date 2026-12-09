@@ -19,7 +19,7 @@ UPF   ?= 0
 
 TESTS := smoke_test page_hit_test bank_conflict_test bank_parallel_test turnaround_test \
          refresh_stress_test power_down_test self_refresh_test freq_change_test full_random_test \
-         corner_test all_features_test
+         corner_test backpressure_test all_features_test
 
 DEFS  := +define+MEMCTRL_UVM +define+BUG_ID=$(BUG)
 INCS  := +incdir+$(ROOT)/tb/common +incdir+$(ROOT)/tb/uvm

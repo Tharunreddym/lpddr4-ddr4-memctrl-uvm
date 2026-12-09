@@ -277,6 +277,30 @@ class corner_vseq extends memctrl_base_vseq;
   endtask
 endclass
 
+// Heavy response backpressure: BREADY and RREADY low most of the time while reads and
+// writes run in parallel. Fills the B and R FIFOs, hits the read credit limit (16 beats),
+// and makes AW and AR compete in the same cycle.
+class backpressure_vseq extends memctrl_base_vseq;
+  `uvm_object_utils(backpressure_vseq)
+  function new(string name = "backpressure_vseq");
+    super.new(name);
+  endfunction
+  task body();
+    int unsigned b_save = p_sequencer.cfg.axi_cfg.bready_low_pct;
+    int unsigned r_save = p_sequencer.cfg.axi_cfg.rready_low_pct;
+    axi_rand_seq s = axi_rand_seq::type_id::create("bp");
+    p_sequencer.cfg.axi_cfg.bready_low_pct = 90;
+    p_sequencer.cfg.axi_cfg.rready_low_pct = 90;
+    s.n_items = 300;
+    s.wr_pct  = 50;
+    s.max_gap = 0;
+    run_axi(s);
+    axi_drain();
+    p_sequencer.cfg.axi_cfg.bready_low_pct = b_save;
+    p_sequencer.cfg.axi_cfg.rready_low_pct = r_save;
+  endtask
+endclass
+
 // Every scenario back to back in one simulation, so coverage is merged in a single run
 class all_features_vseq extends memctrl_base_vseq;
   `uvm_object_utils(all_features_vseq)
@@ -296,6 +320,7 @@ class all_features_vseq extends memctrl_base_vseq;
     seqs.push_back(freq_change_vseq::type_id::create("fsp"));
     seqs.push_back(full_random_vseq::type_id::create("random"));
     seqs.push_back(corner_vseq::type_id::create("corner"));
+    seqs.push_back(backpressure_vseq::type_id::create("backpressure"));
     foreach (seqs[i]) begin
       `uvm_info("ALL", $sformatf("starting %s", seqs[i].get_name()), UVM_LOW)
       seqs[i].start(p_sequencer);
