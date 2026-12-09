@@ -45,7 +45,7 @@ Timing values come from a DDR4-1600 class speed bin (tCK 1.25 ns). They live in 
 
 ### UVM on Questa 2025.2 (UVM 1.2)
 
-42 of 42 runs pass (10 tests on seeds 1 to 4, plus `all_features_test` on seeds 1 and 2) with zero UVM errors, zero scoreboard errors, zero SVA failures, and zero DRAM model errors. Together they checked 65218 read beats end to end. Merged functional coverage from `all_features_test` is 100% on access, turnaround, refresh, AXI and low power groups, and 90.8% to 91.5% on command transitions. All 5 injected bugs are caught in UVM. Full tables are in [results/questa_uvm_results.md](results/questa_uvm_results.md).
+42 of 42 runs pass (10 tests on seeds 1 to 4, plus `all_features_test` on seeds 1 and 2) with zero UVM errors, zero scoreboard errors, zero SVA failures, and zero DRAM model errors. Together they checked 65218 read beats end to end. Merged functional coverage from `all_features_test` is 100% on every covergroup, after a reviewed hole analysis of the command transition cross (11 unreachable bins excluded with reasons, 2 real holes closed by a directed corner test). Code coverage on the DUT: 98.4% statement, 96.8% branch, 90.0% FSM. All 5 injected bugs are caught in UVM. Full tables are in [results/questa_uvm_results.md](results/questa_uvm_results.md).
 
 | Test | Result | Highlights |
 |---|---|---|
@@ -59,9 +59,14 @@ Timing values come from a DDR4-1600 class speed bin (tCK 1.25 ns). They live in 
 | self_refresh_test | PASS | 6 self refresh cycles under traffic |
 | freq_change_test | PASS | 6 MRW (MR13 FSP switch), 2 self refresh |
 | full_random_test | PASS | 600 random bursts with random SR, PD and MRW |
-| all_features_test | PASS | all ten scenarios in one sim, merged coverage |
+| corner_test | PASS inside all_features_test (commit ac9fff9), not yet run alone | PRE then REF hit 6 times, REF then SRE hit 5 times |
+| all_features_test | PASS | every scenario in one sim, merged coverage |
 
 The Questa run found two testbench bugs, both fixed: an over constrained `lp_item` that made MRW randomization fail, and SVA messages that printed post edge values.
+
+### Formal (SymbiYosys)
+
+The scheduler is checked with a free request queue view, so every rule has to hold for any request stream. 35 assertions pass bounded model checking to depth 24 at scaled timing. Negative controls: BUG_ID 1, 2 and 5 each produce a counterexample on the expected assertion (`a_trcd` at step 1, `a_tfaw` at step 11, `a_txp` at step 10). Unbounded proof with PDR did not converge in 5 minutes. Details in [formal/README.md](formal/README.md).
 
 ### Free tools (also run in CI)
 
@@ -71,20 +76,20 @@ The Questa run found two testbench bugs, both fixed: an over constrained `lp_ite
 
 ### Bug injection
 
-| BUG_ID | Injected bug | Caught by (Questa UVM) | Caught by (Verilator smoke) |
-|---|---|---|---|
-| 1 | tRCD one cycle short | `a_tRCD` | `a_tRCD` |
-| 2 | tFAW ignored | `a_tFAW` | `a_tFAW` |
-| 3 | refresh never goes urgent | `a_ref_postpone_max` | `a_ref_postpone_max` |
-| 4 | row compare ignored | scoreboard `SB_ROW` | read data check |
-| 5 | tXP ignored after power down exit | `a_tXP` | `a_tXP` |
+| BUG_ID | Injected bug | Questa UVM | Verilator smoke | Formal |
+|---|---|---|---|---|
+| 1 | tRCD one cycle short | `a_tRCD` | `a_tRCD` | `a_trcd`, step 1 |
+| 2 | tFAW ignored | `a_tFAW` | `a_tFAW` | `a_tfaw`, step 11 |
+| 3 | refresh never goes urgent | `a_ref_postpone_max` | `a_ref_postpone_max` | beyond depth 24 |
+| 4 | row compare ignored | scoreboard `SB_ROW` | read data check | not a timing bug |
+| 5 | tXP ignored after power down exit | `a_tXP` | `a_tXP` | `a_txp`, step 10 |
 
 ### Not done yet
 
-1. Close the remaining command transition bins (about 9%) and collect code coverage.
+1. Review expression, condition and toggle coverage holes.
 2. Power aware simulation of `upf/memctrl.upf`.
 3. VCS and Xcelium runs.
-4. Formal proofs.
+4. Unbounded formal proof (PDR or k-induction with helper invariants).
 
 ## Run
 
@@ -137,5 +142,6 @@ tb/uvm/     interfaces, agents, env, sequences, tests, top
 upf/        power intent
 sim/        Makefiles for Verilator and commercial simulators
 scripts/    slang elaboration check
+formal/     SymbiYosys harness for the scheduler
 docs/       verification plan and design notes
 ```

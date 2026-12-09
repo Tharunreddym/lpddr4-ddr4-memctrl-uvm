@@ -53,16 +53,39 @@ Note: `page_hit_test`, `bank_parallel_test`, `turnaround_test` and `power_down_t
 
 ## Merged functional coverage (all_features_test)
 
-`all_features_test` runs all ten scenarios back to back in one simulation (355 us simulated), so its covergroups hold merged coverage.
+`all_features_test` runs every scenario back to back in one simulation, so its covergroups hold merged coverage.
 
-| Seed | cmd | access | turnaround | refresh | axi | low power |
+| Run | cmd | access | turnaround | refresh | axi | low power |
 |---|---|---|---|---|---|---|
-| 1 | 90.8% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
-| 2 | 91.5% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
+| seed 1, commit `e1bc1fd` | 90.8% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
+| seed 2, commit `e1bc1fd` | 91.5% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
+| seed 1, commit `ac9fff9` (after closure) | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
 
-Seed 1 activity: 2890 write bursts, 11222 read beats checked, 42708 page hits, 468 misses, 3159 conflicts, 3629 ACT, 39 REF (25 urgent), 33 power down entries, 12 self refresh entries, 10 MRW.
+### Closing the command transition cross
 
-The remaining `cmd` holes are command transition pairs (previous command to next command) that no scenario produces yet. They have not been listed and reviewed. That is the next closure step.
+The first merged run left 13 of 47 transition bins empty. The coverage component now logs every observed pair, and the holes were reviewed one by one:
+
+| Missing transition | Verdict | Action |
+|---|---|---|
+| PREA, SRX, PDX or MRW followed by RD or WR (8 bins) | Unreachable. All banks are closed after these commands, so a column command needs an ACT first | `ignore_bins col_after_close`, reason in the source |
+| PRE followed by SRE, PDE or MRW (3 bins) | Unreachable. A single bank PRE is only issued while a queued request needs that bank, and SRE, PDE and MRW need an empty queue | `ignore_bins pre_then_lp`, reason in the source |
+| PRE followed by REF | Reachable, not hit | `corner_vseq`: long single bank conflict stream, so refresh goes urgent right after a conflict PRE. Hit 6 times |
+| REF followed by SRE | Reachable, not hit | `corner_vseq`: request self refresh while an idle REF is still in tRFC. Hit 5 times |
+
+## Code coverage (Questa, all_features_test, seed 1, commit `ac9fff9`)
+
+Instance `/tb_top/dut`, recursive, `+cover=bcefst`.
+
+| Type | Coverage |
+|---|---|
+| Statement | 98.43% |
+| Branch | 96.81% |
+| FSM | 90.00% |
+| Toggle | 84.35% |
+| Condition | 83.33% |
+| Expression | 53.97% |
+
+Statement and branch coverage are close to complete. Expression coverage is low because the scheduler's selection logic has wide boolean expressions where many input combinations cannot occur together (for example a page hit and a page conflict on the same bank). These have not been reviewed bin by bin yet.
 
 ## Functional coverage per test, seed 1
 
@@ -100,7 +123,6 @@ Compiled with `` `define BUG_ID n `` (testbench from commit `27bc17a`, before th
 
 ## Not done yet
 
-1. Review and close the remaining `cmd` transition bins (about 9% open).
-2. Code coverage (line, branch, FSM, toggle). EDA Playground runs did not collect it.
-3. Power aware simulation with `upf/memctrl.upf`.
-4. VCS and Xcelium runs.
+1. Review expression, condition and toggle coverage holes.
+2. Power aware simulation with `upf/memctrl.upf` (needs a power aware simulator license).
+3. VCS and Xcelium runs.
