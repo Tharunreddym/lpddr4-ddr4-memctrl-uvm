@@ -35,44 +35,28 @@ Timing values come from a DDR4-1600 class speed bin (tCK 1.25 ns). They live in 
 |---|---|
 | SVA checker | `tb/sva/dram_protocol_checker.sv`. 40 assertions rebuilt from the command bus only: every timing rule above, bank state, power state, write data at WL, refresh postpone limit, power gating order. 19 cover properties |
 | DRAM model | `tb/model/dram_model.sv`. Stores data, applies masks, returns data at RL, checks write data at WL, tracks power state and mode registers |
-| UVM agents | AXI4 master (pipelined driver, backpressure on B and R), low power agent (PMU role), passive DRAM bus monitor |
+| UVM agents | AXI4 master (pipelined driver with parallel read and write lanes, backpressure on B and R), low power agent (PMU role), passive DRAM bus monitor |
 | Scoreboard | Data layer: byte reference memory, expected read data captured at AR acceptance. Command layer: every AXI beat must become the next RD/WR on the bus, to the right bank, column, and open row |
 | Coverage | Command transitions, page hit/miss/conflict by bank and direction, column turnaround gaps (tCCD, tRTW, WR to RD), refresh level, burst shapes, low power operations |
-| Virtual sequences | Page hit, bank conflict, 8 bank parallel (tRRD/tFAW), turnaround, refresh stress, power down, self refresh under traffic, FSP frequency change, full random |
+| Virtual sequences | Page hit, bank conflict, 8 bank parallel (tRRD/tFAW), turnaround, refresh stress, power down, self refresh under traffic, FSP frequency change, corner cases, heavy backpressure, full random, all of them in one run |
 | UPF | `upf/memctrl.upf`. Two domains, power switch, clamp 0 and clamp 1 isolation, PST |
 
 ## Status
 
-### UVM on Questa 2025.2 (UVM 1.2)
+Full tables: [results/verification_results.md](results/verification_results.md). Formal: [formal/README.md](formal/README.md).
 
-42 of 42 runs pass (10 tests on seeds 1 to 4, plus `all_features_test` on seeds 1 and 2) with zero UVM errors, zero scoreboard errors, zero SVA failures, and zero DRAM model errors. Together they checked 65218 read beats end to end. Merged functional coverage from `all_features_test` is 100% on every covergroup, after a reviewed hole analysis of the command transition cross (11 unreachable bins excluded with reasons, 2 real holes closed by a directed corner test). Code coverage on the DUT: 98.4% statement, 96.8% branch, 90.0% FSM. All 5 injected bugs are caught in UVM. Full tables are in [results/questa_uvm_results.md](results/questa_uvm_results.md).
+| Area | Result |
+|---|---|
+| UVM regression, Questa 2025.2 | 26 of 26 pass (13 tests, seeds 1 and 2), 53505 read beats checked end to end |
+| Cross simulator | `all_features_test` passes on Questa 2025.2, VCS X-2025.06-SP1 and Xcelium 25.03 |
+| Functional coverage (merged) | 100% on all 6 covergroups (Questa, Xcelium); VCS seed 1 at 99.1% on command transitions |
+| Code coverage, scheduler | 99.5% statement, 97.0% branch, 92.1% condition, 96.7% expression, 83.3% FSM |
+| Code coverage, AXI front end | 99.2% statement, 98.7% branch, 100% condition, 98.3% expression, 100% FSM |
+| Formal (SymbiYosys) | 35 assertions pass BMC to depth 24 on the scheduler with a free request stream |
+| Bug injection | 5 of 5 caught in UVM, 5 of 5 in the Verilator smoke test, 3 of 5 in formal |
+| Free tool CI | Verilator lint and smoke regression, slang UVM elaboration, formal BMC and negative control |
 
-| Test | Result | Highlights |
-|---|---|---|
-| smoke_test | PASS | 98 write bursts, 903 read beats checked |
-| page_hit_test | PASS | 8182 page hits, 10 ACTs |
-| bank_conflict_test | PASS | 631 page conflicts |
-| bank_parallel_test | PASS | 128 ACTs across 8 banks, 16 power down entries |
-| turnaround_test | PASS | 64 RD/WR pairs in one open row |
-| refresh_stress_test | PASS | 1500 bursts, 17 REF, 15 urgent |
-| power_down_test | PASS | 27 power down entries |
-| self_refresh_test | PASS | 6 self refresh cycles under traffic |
-| freq_change_test | PASS | 6 MRW (MR13 FSP switch), 2 self refresh |
-| full_random_test | PASS | 600 random bursts with random SR, PD and MRW |
-| corner_test | PASS inside all_features_test (commit ac9fff9), not yet run alone | PRE then REF hit 6 times, REF then SRE hit 5 times |
-| all_features_test | PASS | every scenario in one sim, merged coverage |
-
-The Questa run found two testbench bugs, both fixed: an over constrained `lp_item` that made MRW randomization fail, and SVA messages that printed post edge values.
-
-### Formal (SymbiYosys)
-
-The scheduler is checked with a free request queue view, so every rule has to hold for any request stream. 35 assertions pass bounded model checking to depth 24 at scaled timing. Negative controls: BUG_ID 1, 2 and 5 each produce a counterexample on the expected assertion (`a_trcd` at step 1, `a_tfaw` at step 11, `a_txp` at step 10). Unbounded proof with PDR did not converge in 5 minutes. Details in [formal/README.md](formal/README.md).
-
-### Free tools (also run in CI)
-
-1. RTL lint clean with `verilator -Wall`.
-2. Verilator 5.020 smoke regression with the same SVA checker and DRAM model passes on 10 seeds. Seed 1 moves 42165 write beats, issues 34 REF (29 urgent), and holds 24 ACTs exactly at the tFAW limit.
-3. The full UVM bench elaborates with zero errors in slang.
+Every coverage hole was reviewed. Real holes were closed with new stimulus (parallel AXI read/write lanes, heavy backpressure, a corner test). Unreachable ones are excluded with the reason written in the source or the results file.
 
 ### Bug injection
 
@@ -84,12 +68,11 @@ The scheduler is checked with a free request queue view, so every rule has to ho
 | 4 | row compare ignored | scoreboard `SB_ROW` | read data check | not a timing bug |
 | 5 | tXP ignored after power down exit | `a_tXP` | `a_tXP` | `a_txp`, step 10 |
 
-### Not done yet
+### Not done
 
-1. Review expression, condition and toggle coverage holes.
-2. Power aware simulation of `upf/memctrl.upf`.
-3. VCS and Xcelium runs.
-4. Unbounded formal proof (PDR or k-induction with helper invariants).
+1. Power aware simulation of `upf/memctrl.upf` (no power aware simulator license on EDA Playground).
+2. Unbounded formal proof. PDR did not converge in 5 minutes, so formal results are bounded.
+3. Reset in the middle of self refresh (the two uncovered FSM arcs are reset arcs).
 
 ## Run
 
@@ -112,7 +95,7 @@ make vcs    TEST=self_refresh_test
 make regress SIM=questa SEEDS=5
 ```
 
-Tests: `smoke_test page_hit_test bank_conflict_test bank_parallel_test turnaround_test refresh_stress_test power_down_test self_refresh_test freq_change_test full_random_test all_features_test`
+Tests: `smoke_test page_hit_test bank_conflict_test bank_parallel_test turnaround_test refresh_stress_test power_down_test self_refresh_test freq_change_test full_random_test corner_test backpressure_test all_features_test`
 
 UVM elaboration check (free):
 

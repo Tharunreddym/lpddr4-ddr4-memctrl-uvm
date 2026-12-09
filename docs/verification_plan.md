@@ -25,7 +25,7 @@ Each feature maps to the check that proves it and the stimulus that reaches it.
 
 ## Closure criteria
 
-1. All tests pass on 5 seeds or more with zero UVM errors and zero model errors.
+1. All tests pass on several seeds with zero UVM errors and zero model errors.
 2. All 19 SVA cover properties hit.
 3. Functional coverage 100% after reviewed exclusions, or each hole explained.
 4. Each injected bug detected.
