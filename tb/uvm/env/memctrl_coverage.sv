@@ -32,6 +32,9 @@ class memctrl_coverage extends uvm_component;
   bit              partial_strb;
   lp_item          lp_t;
 
+  // Observed command to command transitions, printed at the end for hole analysis
+  int unsigned     trans_hits[string];
+
   covergroup cg_cmd;
     option.per_instance = 1;
     cp_cmd: coverpoint cur_cmd {
@@ -152,7 +155,11 @@ class memctrl_coverage extends uvm_component;
 
   function void write_cov_dram(dram_cmd_item c);
     cur_cmd = c.cmd;
-    if (prev_cmd != CMD_NOP) cg_cmd.sample();  // first command has no predecessor
+    if (prev_cmd != CMD_NOP) begin              // first command has no predecessor
+      string k = {prev_cmd.name(), "->", cur_cmd.name()};
+      cg_cmd.sample();
+      trans_hits[k] = trans_hits.exists(k) ? trans_hits[k] + 1 : 1;
+    end
     prev_cmd = c.cmd;
 
     if (c.cmd == CMD_RD || c.cmd == CMD_WR) begin
@@ -199,6 +206,11 @@ class memctrl_coverage extends uvm_component;
                                cg_cmd.get_inst_coverage(), cg_access.get_inst_coverage(),
                                cg_turn.get_inst_coverage(), cg_refresh.get_inst_coverage(),
                                cg_axi.get_inst_coverage(), cg_lp.get_inst_coverage()), UVM_LOW)
+    begin
+      string m = "";
+      foreach (trans_hits[k]) m = {m, $sformatf(" %s=%0d", k, trans_hits[k])};
+      `uvm_info("COV_TRANS", m, UVM_LOW)
+    end
   endfunction
 
 endclass
