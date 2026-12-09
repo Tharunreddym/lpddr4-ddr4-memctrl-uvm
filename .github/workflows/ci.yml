@@ -30,3 +30,26 @@ jobs:
           git clone --depth 1 https://github.com/accellera-official/uvm-core.git
       - name: Elaborate the UVM testbench
         run: python scripts/elab_uvm.py uvm-core/src
+
+  formal:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install yosys, sv2v, SymbiYosys and z3
+        run: |
+          sudo apt-get update && sudo apt-get install -y yosys
+          curl -sSL -o sv2v.zip https://github.com/zachjs/sv2v/releases/download/v0.0.13/sv2v-Linux.zip
+          unzip -q sv2v.zip && sudo cp sv2v-Linux/sv2v /usr/local/bin/
+          git clone --depth 1 --branch yosys-0.33 https://github.com/YosysHQ/sby.git
+          sudo make -C sby install PREFIX=/usr/local
+          pip install z3-solver
+      - name: Negative control, injected tRCD bug must fail
+        working-directory: formal
+        run: |
+          BUG=1 ./run_formal.sh cex | tee out.txt
+          grep -q "FAIL.*a_trcd" out.txt
+      - name: Bounded model check, depth 24
+        working-directory: formal
+        run: |
+          ./run_formal.sh bmc | tee out.txt
+          grep -q "bmc bug=0: PASS" out.txt
