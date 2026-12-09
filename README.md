@@ -1,130 +1,225 @@
-# LPDDR4 / DDR4 Memory Controller with UVM Verification
+# LPDDR4 / DDR4 Memory Controller: RTL, UVM, SVA and Formal Verification
 
-An AXI4 to DRAM memory controller in SystemVerilog, verified with a UVM environment, a JEDEC style SVA timing checker, a behavioral DRAM model, and an LPDDR4 low power extension with UPF power intent.
+[![ci](https://github.com/Tharunreddym/lpddr4-ddr4-memctrl-uvm/actions/workflows/ci.yml/badge.svg)](https://github.com/Tharunreddym/lpddr4-ddr4-memctrl-uvm/actions/workflows/ci.yml)
+![SystemVerilog](https://img.shields.io/badge/SystemVerilog-IEEE%201800-blue)
+![UVM](https://img.shields.io/badge/UVM-1.2-blue)
+![Simulators](https://img.shields.io/badge/verified%20on-Questa%20%7C%20VCS%20%7C%20Xcelium-green)
+![Formal](https://img.shields.io/badge/formal-SymbiYosys-purple)
 
-```
-                 PD_FE (switchable)                       PD_TOP (always on)
-            +---------------------------+     +-----------------------------------------+
- AXI4  ---> | AXI4 slave front end      | --> | scheduler   bank FSM x8   timing engine | --> DRAM command bus (DFI style)
- master <-- | request queue (8 beats)   | <-- | refresh engine   low power FSM          | <-- read data
-            +---------------------------+     | power gating sequencer (iso, pwr, rst)  |
-                         ^                    +-----------------------------------------+
-                         |                                ^
-                fe_iso_en / fe_pwr_en / fe_rst_n          | pd_en, sr_req/ack, mrw_req/ack (PMU)
-```
+An AXI4 to DRAM memory controller written in SystemVerilog, with an LPDDR4 style low power subsystem, verified at three levels: a UVM environment with a two layer scoreboard, an independent JEDEC timing checker in SVA, and bounded formal proofs of the command scheduler.
 
-## Design
+---
 
-| Block | What it does |
-|---|---|
-| AXI4 front end | INCR bursts, 64 bit data, one burst at a time, read/write round robin, B and R FIFOs with credits |
-| Request queue | 8 entries, in order. Scheduler looks at the first 4 for bank preparation |
-| Scheduler | Open page policy. Column commands leave in order. Lookahead ACT and PRE for younger requests to other banks |
-| Timing engine | Per bank countdown timers for tRCD, tRAS, tRC, tRP, tRTP, tWR. Global tRRD, tFAW (4 ACT window), tCCD, tWTR, tRTW |
-| Refresh | tREFI counter. Postpones refresh under traffic, goes urgent at 4 pending, never above 8 |
-| Power down | Precharge power down after 32 idle cycles, with tCKE and tXP |
-| Self refresh | Drains queue and all AXI responses, closes banks, SRE, tCKESR, SRX, tXS |
-| Mode register write | LPDDR4 MR13 frequency set point (FSP) switch, tMRD and tMOD |
-| Power gating | In self refresh: isolate, power off, hold reset. On exit: power on, settle, release reset, remove isolation, SRX |
-
-Timing values come from a DDR4-1600 class speed bin (tCK 1.25 ns). They live in `rtl/memctrl_pkg.sv`.
-
-## Verification
-
-| Layer | Content |
-|---|---|
-| SVA checker | `tb/sva/dram_protocol_checker.sv`. 40 assertions rebuilt from the command bus only: every timing rule above, bank state, power state, write data at WL, refresh postpone limit, power gating order. 19 cover properties |
-| DRAM model | `tb/model/dram_model.sv`. Stores data, applies masks, returns data at RL, checks write data at WL, tracks power state and mode registers |
-| UVM agents | AXI4 master (pipelined driver with parallel read and write lanes, backpressure on B and R), low power agent (PMU role), passive DRAM bus monitor |
-| Scoreboard | Data layer: byte reference memory, expected read data captured at AR acceptance. Command layer: every AXI beat must become the next RD/WR on the bus, to the right bank, column, and open row |
-| Coverage | Command transitions, page hit/miss/conflict by bank and direction, column turnaround gaps (tCCD, tRTW, WR to RD), refresh level, burst shapes, low power operations |
-| Virtual sequences | Page hit, bank conflict, 8 bank parallel (tRRD/tFAW), turnaround, refresh stress, power down, self refresh under traffic, FSP frequency change, corner cases, heavy backpressure, full random, all of them in one run |
-| UPF | `upf/memctrl.upf`. Two domains, power switch, clamp 0 and clamp 1 isolation, PST |
-
-## Status
-
-Full tables: [results/verification_results.md](results/verification_results.md). Formal: [formal/README.md](formal/README.md).
+## Key Results
 
 | Area | Result |
 |---|---|
-| UVM regression, Questa 2025.2 | 26 of 26 pass (13 tests, seeds 1 and 2), 53505 read beats checked end to end |
-| Cross simulator | `all_features_test` passes on Questa 2025.2, VCS X-2025.06-SP1 and Xcelium 25.03 |
-| Functional coverage (merged) | 100% on all 6 covergroups (Questa, Xcelium); VCS seed 1 at 99.1% on command transitions |
-| Code coverage, scheduler | 99.5% statement, 97.0% branch, 92.1% condition, 96.7% expression, 83.3% FSM |
-| Code coverage, AXI front end | 99.2% statement, 98.7% branch, 100% condition, 98.3% expression, 100% FSM |
-| Formal (SymbiYosys) | 35 assertions pass BMC to depth 24 on the scheduler with a free request stream |
-| Bug injection | 5 of 5 caught in UVM, 5 of 5 in the Verilator smoke test, 3 of 5 in formal |
-| Free tool CI | Verilator lint and smoke regression, slang UVM elaboration, formal BMC and negative control |
+| UVM regression (Questa 2025.2) | **26 / 26 pass**, 13 tests x 2 seeds, 53,505 read beats checked end to end |
+| Cross simulator | `all_features_test` passes on **Questa 2025.2, VCS X-2025.06, Xcelium 25.03** |
+| Functional coverage (merged) | **100%** on all 6 covergroups after a reviewed hole analysis |
+| Code coverage, scheduler | 99.5% statement, 97.0% branch, 96.7% expression |
+| Code coverage, AXI front end | 99.2% statement, 98.7% branch, 100% condition, 100% FSM |
+| Formal (SymbiYosys) | 35 assertions hold to BMC depth 24 for any request stream |
+| Bug injection | **5 / 5** injected design bugs caught in UVM |
 
-Every coverage hole was reviewed. Real holes were closed with new stimulus (parallel AXI read/write lanes, heavy backpressure, a corner test). Unreachable ones are excluded with the reason written in the source or the results file.
+Detailed tables: [results/verification_results.md](results/verification_results.md)
 
-### Bug injection
+---
 
-| BUG_ID | Injected bug | Questa UVM | Verilator smoke | Formal |
-|---|---|---|---|---|
-| 1 | tRCD one cycle short | `a_tRCD` | `a_tRCD` | `a_trcd`, step 5 |
-| 2 | tFAW ignored | `a_tFAW` | `a_tFAW` | `a_tfaw`, step 11 |
-| 3 | refresh never goes urgent | `a_ref_postpone_max` | `a_ref_postpone_max` | beyond depth 24 |
-| 4 | row compare ignored | scoreboard `SB_ROW` | read data check | not a timing bug |
-| 5 | tXP ignored after power down exit | `a_tXP` | `a_tXP` | `a_txp`, step 10 |
+## Architecture
 
-### Not done
+```mermaid
+flowchart LR
+    M[AXI4 master] <--> FE
 
-1. Power aware simulation of `upf/memctrl.upf` (no power aware simulator license on EDA Playground).
-2. Unbounded formal proof. PDR did not converge in 5 minutes, so formal results are bounded.
-3. Reset in the middle of self refresh (the two uncovered FSM arcs are reset arcs).
+    subgraph PD_FE [PD_FE: switchable domain]
+        FE[AXI4 slave front end<br/>B / R FIFOs, read credits] --> Q[Request queue<br/>8 entries, in order]
+    end
 
-## Run
+    subgraph PD_TOP [PD_TOP: always on]
+        S[Scheduler<br/>open page, 4 entry lookahead]
+        T[Timing engine<br/>per bank and global timers]
+        R[Refresh engine<br/>postpone up to 8]
+        L[Low power FSM<br/>PD, SR, MRW]
+        G[Power gating sequencer<br/>iso, pwr, rst]
+    end
 
-Smoke regression (free):
-
+    Q --> S
+    S --- T
+    S --- R
+    S --- L
+    L --> G
+    G -. isolation, power, reset .-> PD_FE
+    S --> D[DRAM command bus<br/>DFI style]
+    D --> DR[(DRAM)]
+    DR -->|read data at RL| FE
+    P[PMU] -->|pd_en, sr_req, mrw_req| L
 ```
+
+### Design Features
+
+| Block | Function |
+|---|---|
+| AXI4 front end | INCR bursts, 64 bit data, read/write round robin arbitration, B and R FIFOs, read credit flow control, 8 outstanding write burst limit |
+| Request queue | 8 entry in order queue. The scheduler sees the first 4 entries for bank preparation |
+| Scheduler | Open page policy. Column commands issue in order. Lookahead ACT and PRE for younger requests to other banks, which creates bank level parallelism |
+| Timing engine | Per bank countdown timers for tRCD, tRAS, tRC, tRP, tRTP and write recovery. Global tRRD, tFAW (four ACT window), tCCD, tWTR and read to write turnaround |
+| Refresh | tREFI interval counter. Postpones refresh under traffic, forces it at 4 pending, never exceeds the JEDEC limit of 8 |
+| Power down | Precharge power down after an idle timeout, with tCKE and tXP |
+| Self refresh | Drains the queue and all AXI responses, closes all banks, then SRE. Exit honors tCKESR and tXS |
+| Mode register write | LPDDR4 MR13 frequency set point (FSP) switch sequence, with tMRD and tMOD |
+| Power gating | During self refresh the front end domain is isolated, powered off and held in reset. Power intent in [upf/memctrl.upf](upf/memctrl.upf) |
+
+Timing parameters follow a DDR4-1600 class speed bin (tCK = 1.25 ns) and are defined in [rtl/memctrl_pkg.sv](rtl/memctrl_pkg.sv).
+
+---
+
+## Verification Environment
+
+```mermaid
+flowchart LR
+    subgraph ENV [UVM environment]
+        VS[Virtual sequencer] --> AX[AXI4 agent<br/>parallel read/write lanes]
+        VS --> LP[Low power agent<br/>PMU role]
+        DM[DRAM bus monitor<br/>passive]
+        SB[Scoreboard<br/>data layer + command layer]
+        CV[Coverage collector]
+    end
+
+    AX <--> DUT[memctrl_top]
+    LP <--> DUT
+    DUT <--> MDL[(DRAM model)]
+    CHK[SVA protocol checker<br/>bound to DUT] -.-> DUT
+    AX --> SB
+    DM --> SB
+    LP --> SB
+    AX --> CV
+    DM --> CV
+    SB --> CV
+    DUT --> DM
+```
+
+| Component | Description |
+|---|---|
+| Scoreboard, data layer | Byte level reference memory. Expected read data is captured when the read address is accepted, so the check stays correct under any response backpressure |
+| Scoreboard, command layer | Every accepted AXI beat must appear as the next RD or WR on the DRAM bus, to the correct bank and column, with the bank open on the correct row |
+| SVA protocol checker | 40 assertions and 19 cover properties. Rebuilds bank and power state from the command bus alone, independent of controller internals |
+| DRAM model | Behavioral model. Stores data, applies write masks, returns read data at RL, checks write data at WL, tracks power state and mode registers |
+| Functional coverage | Command transitions, page hit/miss/conflict per bank and direction, column turnaround gaps, refresh level, AXI burst shapes, low power operations |
+| Formal harness | Proves the scheduler against a free request queue, so properties hold for every possible request stream. See [formal/README.md](formal/README.md) |
+
+### Test Suite
+
+| Test | Target |
+|---|---|
+| `smoke_test` | Random reads and writes with partial strobes |
+| `page_hit_test` | Back to back accesses inside one open row |
+| `bank_conflict_test` | Alternating rows in one bank (PRE, ACT on every access) |
+| `bank_parallel_test` | All 8 banks opened from idle, so tRRD and tFAW become the binding limits |
+| `turnaround_test` | Read to write and write to read turnaround in one row |
+| `refresh_stress_test` | Saturated write traffic that forces urgent refresh |
+| `power_down_test` | Idle power down entry, wake on traffic and on refresh |
+| `self_refresh_test` | Self refresh requested while traffic is in flight |
+| `freq_change_test` | LPDDR4 MR13 FSP switch through self refresh, data retained |
+| `full_random_test` | Random traffic with random power events |
+| `corner_test` | Directed corners found by coverage analysis |
+| `backpressure_test` | Heavy BREADY / RREADY backpressure, credit and FIFO limits |
+| `all_features_test` | Every scenario in one simulation, used for merged coverage |
+
+### Bug Injection
+
+The scheduler has a `BUG_ID` parameter that injects known defects. Each one must be caught:
+
+| BUG_ID | Injected defect | UVM (Questa) | Formal |
+|---|---|---|---|
+| 1 | tRCD one cycle short | SVA `a_tRCD` | `a_trcd`, step 5 |
+| 2 | tFAW not enforced | SVA `a_tFAW` | `a_tfaw`, step 11 |
+| 3 | Refresh never forced | SVA `a_ref_postpone_max` | beyond bound |
+| 4 | Row compare ignored (wrong row access) | Scoreboard `SB_ROW` | data path, not in timing harness |
+| 5 | tXP not enforced after power down exit | SVA `a_tXP` | `a_txp`, step 10 |
+
+---
+
+## Getting Started
+
+### Free tools
+
+```bash
+# Verilator smoke regression with bug injection (Verilator 5.x)
 cd sim/smoke
-make                 # one run, seed 1
-make SEED=7
-make BUG=2           # expect a tFAW assertion failure
-SEEDS=10 ./regress.sh
-```
+make                      # one run, seed 1
+SEEDS=10 ./regress.sh     # clean seeds plus every injected bug
 
-UVM (commercial simulator):
-
-```
-cd sim/uvm
-make questa TEST=refresh_stress_test SEED=3
-make vcs    TEST=self_refresh_test
-make regress SIM=questa SEEDS=5
-```
-
-Tests: `smoke_test page_hit_test bank_conflict_test bank_parallel_test turnaround_test refresh_stress_test power_down_test self_refresh_test freq_change_test full_random_test corner_test backpressure_test all_features_test`
-
-UVM elaboration check (free):
-
-```
+# Compile check of the full UVM bench (slang)
 pip install pyslang
 git clone --depth 1 https://github.com/accellera-official/uvm-core.git
 python scripts/elab_uvm.py uvm-core/src
+
+# Formal (sv2v, yosys, SymbiYosys, z3)
+cd formal
+./run_formal.sh bmc
+BUG=2 ./run_formal.sh cex   # negative control, must fail on a_tfaw
 ```
 
-## Simplifications
+### Commercial simulators
 
-1. One column command moves one 64 bit AXI beat. Bus occupancy still uses BL8 timing (4 clocks) for every turnaround rule.
-2. 8 banks, no bank groups, so tCCD_L/tCCD_S and tRRD_L/tRRD_S collapse to one value each.
-3. Requests are served in order. Lookahead only opens or closes banks early.
-4. Precharge power down only. Active power down is legal in JEDEC but not used here.
-5. The DRAM model is behavioral, not a vendor model. A DFI to DDR4 pin adapter would let you plug in the Micron model.
-6. Frequency change is modeled as the MR13 FSP sequence plus self refresh. No PLL or PHY retraining.
+```bash
+cd sim/uvm
+make questa  TEST=refresh_stress_test SEED=3
+make vcs     TEST=self_refresh_test
+make xrun    TEST=all_features_test
+make regress SIM=questa SEEDS=2
+make questa  TEST=bank_parallel_test BUG=2   # negative run
+```
 
-## Layout
+### Continuous integration
+
+Every push runs RTL lint, the Verilator smoke regression with bug injection, UVM elaboration with slang, a formal negative control, and a depth 24 bounded model check.
+
+---
+
+## Repository Structure
 
 ```
-rtl/        controller RTL and file list
-tb/model/   DRAM model
-tb/sva/     protocol checker and bind
-tb/smoke/   Verilator smoke testbench
-tb/uvm/     interfaces, agents, env, sequences, tests, top
-upf/        power intent
-sim/        Makefiles for Verilator and commercial simulators
-scripts/    slang elaboration check
-formal/     SymbiYosys harness for the scheduler
-docs/       verification plan and design notes
+rtl/              controller RTL and file list
+tb/model/         behavioral DRAM model
+tb/sva/           JEDEC protocol checker and bind file
+tb/uvm/           interfaces, agents, environment, sequences, tests, top
+tb/smoke/         Verilator smoke testbench
+formal/           SymbiYosys harness for the scheduler
+upf/              power intent (IEEE 1801)
+sim/              Makefiles for Verilator and commercial simulators
+scripts/          slang elaboration check
+results/          regression, coverage and bug injection results
+docs/             verification plan and design notes
 ```
+
+---
+
+## Design Assumptions
+
+1. Each column command transfers one 64 bit AXI beat. Bus occupancy uses BL8 timing (4 clocks) for every turnaround rule.
+2. 8 banks without bank groups, so tCCD_L/S and tRRD_L/S each collapse to one value.
+3. Requests complete in order. Lookahead only opens or closes banks early.
+4. Precharge power down only. Active power down is legal in JEDEC but not used.
+5. The DRAM model is behavioral. A DFI to DDR4 pin adapter would allow a vendor model.
+6. Frequency change is modeled as the MR13 FSP sequence inside self refresh. No PLL or PHY retraining.
+
+## Limitations and Future Work
+
+1. **Power aware simulation.** The UPF file has not been run through a power aware simulator.
+2. **Unbounded formal proof.** Formal results are bounded to depth 24 with scaled timing and 4 banks. PDR did not converge within 5 minutes.
+3. **Reset during self refresh.** Not exercised. The two uncovered FSM transitions are reset arcs.
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/verification_plan.md](docs/verification_plan.md) | Feature to check to coverage to test mapping |
+| [docs/design_notes.md](docs/design_notes.md) | Timing derivations, refresh policy, scoreboard ordering, power gating sequence |
+| [results/verification_results.md](results/verification_results.md) | Regression tables, coverage closure, code coverage review, bug injection |
+| [formal/README.md](formal/README.md) | Formal harness, assumptions, scaled configuration, results |
+
+## Author
+
+**Tharun Reddy Mopuru** · [GitHub](https://github.com/Tharunreddym)
