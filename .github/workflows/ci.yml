@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Verilator
+        run: sudo apt-get update && sudo apt-get install -y verilator
+      - name: RTL lint
+        run: verilator --lint-only -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -f rtl/rtl.f --top-module memctrl_top
+      - name: Smoke regression and bug injection
+        working-directory: sim/smoke
+        run: SEEDS=5 ./regress.sh
+
+  uvm-elab:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install slang and fetch UVM
+        run: |
+          pip install pyslang
+          git clone --depth 1 https://github.com/accellera-official/uvm-core.git
+      - name: Elaborate the UVM testbench
+        run: python scripts/elab_uvm.py uvm-core/src
