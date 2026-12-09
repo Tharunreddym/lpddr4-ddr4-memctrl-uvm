@@ -296,6 +296,21 @@ class backpressure_vseq extends memctrl_base_vseq;
     s.max_gap = 0;
     run_axi(s);
     axi_drain();
+    // Phase 2: stop accepting B entirely so 8 write bursts pile up. The front end must stop
+    // taking AW at its limit (8) with the B FIFO full, then recover when BREADY returns.
+    p_sequencer.cfg.axi_cfg.bready_low_pct = 100;
+    begin
+      axi_page_hit_seq h = axi_page_hit_seq::type_id::create("wpile");
+      h.row = 33; h.bank = 7; h.n_bursts = 12;
+      fork
+        run_axi(h);
+        begin
+          #(2us);
+          p_sequencer.cfg.axi_cfg.bready_low_pct = 0;
+        end
+      join
+    end
+    axi_drain();
     p_sequencer.cfg.axi_cfg.bready_low_pct = b_save;
     p_sequencer.cfg.axi_cfg.rready_low_pct = r_save;
   endtask
